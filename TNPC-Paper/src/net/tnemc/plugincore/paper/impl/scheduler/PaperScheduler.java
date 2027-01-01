@@ -40,13 +40,12 @@ public class PaperScheduler extends SchedulerProvider<PaperChore> {
    * @param environment The execution environment for the task.
    */
   @Override
-  public void createDelayedTask(final Runnable task, final ChoreTime delay, final ChoreExecution environment) {
+  protected PaperChore scheduleDelayedTask(final Runnable task, final ChoreTime delay, final ChoreExecution environment) {
 
     if(environment.equals(ChoreExecution.GLOBAL)) {
-      Bukkit.getScheduler().runTaskLater(PaperPluginCore.instance().getPlugin(), task, delay.asTicks());
-      return;
+      return new PaperChore(Bukkit.getScheduler().runTaskLater(PaperPluginCore.instance().getPlugin(), task, delay.asTicks()), environment);
     }
-    Bukkit.getScheduler().runTaskLaterAsynchronously(PaperPluginCore.instance().getPlugin(), task, delay.asTicks());
+    return new PaperChore(Bukkit.getScheduler().runTaskLaterAsynchronously(PaperPluginCore.instance().getPlugin(), task, delay.asTicks()), environment);
   }
 
   /**
@@ -60,7 +59,7 @@ public class PaperScheduler extends SchedulerProvider<PaperChore> {
    * @return The associated {@link Chore} with this task.
    */
   @Override
-  public PaperChore createRepeatingTask(final Runnable task, final ChoreTime delay, final ChoreTime period, final ChoreExecution environment) {
+  protected PaperChore scheduleRepeatingTask(final Runnable task, final ChoreTime delay, final ChoreTime period, final ChoreExecution environment) {
 
     if(environment.equals(ChoreExecution.GLOBAL)) {
       return new PaperChore(Bukkit.getScheduler().runTaskTimer(PaperPluginCore.instance().getPlugin(), task, delay.asTicks(), period.asTicks()), environment);

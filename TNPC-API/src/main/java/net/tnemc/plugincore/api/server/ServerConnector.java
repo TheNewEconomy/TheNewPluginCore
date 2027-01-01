@@ -128,6 +128,7 @@ public interface ServerConnector {
    * @param identifier The UUID to create the custom texture for.
    * @param username The username of the profile for which the custom texture is being created.
    * @param texture The custom texture data to apply to the profile.
+   * @throws UnsupportedOperationException if the platform cannot apply this texture to a profile.
    */
   void createCustomTexture(final UUID identifier, final String username, final String texture);
 

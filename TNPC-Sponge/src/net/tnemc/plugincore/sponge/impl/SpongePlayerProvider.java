@@ -19,8 +19,8 @@ package net.tnemc.plugincore.sponge.impl;
  */
 
 import net.tnemc.menu.sponge8.SpongePlayer;
-import net.tnemc.plugincore.core.compatibility.PlayerProvider;
-import net.tnemc.plugincore.api.message.MessageData;
+import net.tnemc.plugincore.api.server.player.PlayerProvider;
+import net.tnemc.plugincore.sponge.SpongePluginCore;
 import org.spongepowered.api.data.Keys;
 import org.spongepowered.api.entity.living.player.User;
 import org.spongepowered.api.entity.living.player.server.ServerPlayer;
@@ -45,6 +45,11 @@ public class SpongePlayerProvider extends SpongePlayer implements PlayerProvider
     super(user, container);
   }
 
+  @Override
+  public java.util.UUID identifier() {
+    return user.uniqueId();
+  }
+
   /**
    * Used to get the name of this player.
    *
@@ -62,7 +67,7 @@ public class SpongePlayerProvider extends SpongePlayer implements PlayerProvider
    * @return The location of this player.
    */
   @Override
-  public Optional<net.tnemc.plugincore.core.compatibility.Location> getLocation() {
+  public Optional<net.tnemc.plugincore.api.server.world.Location> getLocation() {
 
     if(user.isOnline()) {
 
@@ -70,7 +75,7 @@ public class SpongePlayerProvider extends SpongePlayer implements PlayerProvider
       if(player.isPresent()) {
         final Location<?, ?> locale = player.get().location();
 
-        return Optional.of(new net.tnemc.plugincore.core.compatibility.Location(((ServerWorld)locale.world()).key().value(),
+        return Optional.of(new net.tnemc.plugincore.api.server.world.Location(((ServerWorld)locale.world()).key().value(),
                                                                                 locale.x(), locale.y(),
                                                                                 locale.z()));
       }
@@ -81,8 +86,7 @@ public class SpongePlayerProvider extends SpongePlayer implements PlayerProvider
   @Override
   public String world() {
 
-    //TODO: Default world.
-    String world = "world";
+    String world = SpongePluginCore.instance().context().server().defaultWorld();
 
     if(user.isOnline()) {
 
@@ -97,7 +101,7 @@ public class SpongePlayerProvider extends SpongePlayer implements PlayerProvider
   @Override
   public String biome() {
 
-    String biome = "world";
+    String biome = "";
 
     if(user.isOnline()) {
 
@@ -118,7 +122,7 @@ public class SpongePlayerProvider extends SpongePlayer implements PlayerProvider
   public int getExp() {
 
     if(user.player().isPresent()) {
-      return user.player().get().get(Keys.EXPERIENCE).orElse(0);
+      return Math.round(user.player().get().get(Keys.EXPERIENCE_SINCE_LEVEL).orElse(0.0F) * 100.0F);
     }
     return 0;
   }
@@ -129,10 +133,10 @@ public class SpongePlayerProvider extends SpongePlayer implements PlayerProvider
    * @param exp The amount of experience to set for this player.
    */
   @Override
-  public void setExp(final int exp) {
+  public void setExp(final float exp) {
 
     if(user.player().isPresent()) {
-      user.player().get().offer(Keys.EXPERIENCE, exp);
+      user.player().get().offer(Keys.EXPERIENCE_SINCE_LEVEL, Math.max(0.0F, Math.min(1.0F, exp)));
     }
   }
 
@@ -182,19 +186,13 @@ public class SpongePlayerProvider extends SpongePlayer implements PlayerProvider
             .collect(Collectors.toList());
   }
 
-  /**
-   * Used to send a message to this command source.
-   *
-   * @param messageData The message data to utilize for this translation.
-   */
   @Override
-  public void message(final MessageData messageData) {
-
+  public boolean hasPermission(final String permission) {
+    return user.hasPermission(permission);
   }
 
   @Override
   public void message(final String message) {
-
-    message(new MessageData(message));
+    user.player().ifPresent(player -> player.sendMessage(net.kyori.adventure.text.Component.text(message)));
   }
 }

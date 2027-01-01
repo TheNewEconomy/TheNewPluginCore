@@ -89,6 +89,8 @@ public interface ChunkProvider {
      * @param structure The name of the structure to check. Cannot be null.
      * @return {@code true} if the specified structure is present, otherwise {@code false}.
      * @throws NullPointerException if {@code structure} is null.
+     * @throws UnsupportedOperationException if the platform cannot query structures in existing
+     *     chunks.
      */
     boolean containsStructure(String structure);
 

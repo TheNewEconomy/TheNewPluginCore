@@ -19,14 +19,17 @@ package net.tnemc.plugincore.sponge.impl;
  */
 
 import net.tnemc.item.AbstractItemStack;
-import net.tnemc.plugincore.core.compatibility.CmdSource;
-import net.tnemc.plugincore.core.compatibility.LogProvider;
-import net.tnemc.plugincore.core.compatibility.PlayerProvider;
-import net.tnemc.plugincore.core.compatibility.ProxyProvider;
-import net.tnemc.plugincore.core.compatibility.ServerConnector;
-import net.tnemc.plugincore.core.compatibility.WorldProvider;
-import net.tnemc.plugincore.core.compatibility.helper.CraftingRecipe;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.tnemc.plugincore.api.command.CommandSource;
+import net.tnemc.plugincore.api.logging.Logger;
+import net.tnemc.plugincore.api.server.player.PlayerProvider;
+import net.tnemc.plugincore.api.proxy.ProxyProvider;
+import net.tnemc.plugincore.api.server.ServerConnector;
+import net.tnemc.plugincore.api.server.world.WorldProvider;
 import net.tnemc.plugincore.api.scheduler.SchedulerProvider;
+import net.tnemc.plugincore.core.channel.ChannelMessageManager;
 import net.tnemc.plugincore.sponge.SpongePluginCore;
 import net.tnemc.plugincore.sponge.impl.scheduler.SpongeScheduler;
 import net.tnemc.sponge.SpongeItemCalculationsProvider;
@@ -36,6 +39,7 @@ import org.jetbrains.annotations.Nullable;
 import org.spongepowered.api.ResourceKey;
 import org.spongepowered.api.Sponge;
 import org.spongepowered.api.entity.living.player.server.ServerPlayer;
+import org.spongepowered.api.profile.property.ProfileProperty;
 import org.spongepowered.api.util.Nameable;
 import org.spongepowered.api.world.DefaultWorldKeys;
 import org.spongepowered.api.world.server.ServerWorld;
@@ -72,6 +76,11 @@ public class SpongeServerProvider implements ServerConnector {
   public SpongeServerProvider() {
 
     this.scheduler = new SpongeScheduler();
+  }
+
+  /** Attaches the verified channel router before plugin channels are registered. */
+  public void channelManager(final ChannelMessageManager manager) {
+    proxy.channelManager(manager);
   }
 
   @Override
@@ -121,14 +130,13 @@ public class SpongeServerProvider implements ServerConnector {
   }
 
   /**
-   * Used to convert an {@link CommandActor} to a {@link CmdSource}.
+   * Used to convert a {@link CommandActor} to the current API command source.
    *
    * @param actor The command actor.
    *
-   * @return The {@link CmdSource} for this actor.
+   * @return The command source for this actor.
    */
-  @Override
-  public CmdSource<?> source(@NotNull final CommandActor actor) {
+  public CommandSource<?> source(@NotNull final CommandActor actor) {
 
     return new SpongeCMDSource((SpongeCommandActor)actor);
   }
@@ -186,7 +194,7 @@ public class SpongeServerProvider implements ServerConnector {
     if(player instanceof final ServerPlayer playerObj) {
       return new SpongePlayerProvider(playerObj.user(), SpongePluginCore.instance().getContainer());
     }
-    return null;
+    throw new IllegalArgumentException("Unsupported Sponge player type: " + player.getClass().getName());
   }
 
   /**
@@ -195,10 +203,17 @@ public class SpongeServerProvider implements ServerConnector {
    * @param identifier The UUID to create the custom texture for.
    * @param username   The username of the profile for which the custom texture is being created.
    * @param texture    The custom texture data to apply to the profile.
+   * @throws IllegalStateException if the player is not online.
    */
   @Override
   public void createCustomTexture(final UUID identifier, final String username, final String texture) {
-    //TODO: Implement
+    final UUID playerId = java.util.Objects.requireNonNull(identifier, "identifier");
+    java.util.Objects.requireNonNull(username, "username");
+    final String textureValue = java.util.Objects.requireNonNull(texture, "texture");
+    final ServerPlayer player = Sponge.server().player(playerId)
+        .orElseThrow(() -> new IllegalStateException(
+            "Sponge can only apply custom textures to online players."));
+    player.skinProfile().set(ProfileProperty.of(ProfileProperty.TEXTURES, textureValue));
   }
 
   /**
@@ -253,7 +268,10 @@ public class SpongeServerProvider implements ServerConnector {
   @Override
   public Optional<UUID> fromName(final String name) {
 
-    return Optional.empty();
+    return Sponge.server().onlinePlayers().stream()
+        .filter(player -> player.name().equalsIgnoreCase(name))
+        .map(ServerPlayer::uniqueId)
+        .findFirst();
   }
 
   /**
@@ -267,7 +285,7 @@ public class SpongeServerProvider implements ServerConnector {
   @Override
   public Optional<String> fromID(final UUID id) {
 
-    return Optional.empty();
+    return Sponge.server().player(id).map(ServerPlayer::name);
   }
 
   /**
@@ -294,8 +312,11 @@ public class SpongeServerProvider implements ServerConnector {
    */
   @Override
   public String replaceColours(final String string, final boolean strip) {
-
-    return string;
+    final Component component = LegacyComponentSerializer.legacyAmpersand().deserialize(string);
+    if(strip) {
+      return PlainTextComponentSerializer.plainText().serialize(component);
+    }
+    return LegacyComponentSerializer.legacySection().serialize(component);
   }
 
   @Override
@@ -311,16 +332,17 @@ public class SpongeServerProvider implements ServerConnector {
 
       resourcePath = resourcePath.replace('\\', '/');
 
-      final LogProvider logger = SpongePluginCore.log();
+      final Logger logger = SpongePluginCore.instance().context().logger();
       final InputStream in = this.getResource(resourcePath);
       if(in == null) {
 
         throw new IllegalArgumentException("The embedded resource '" + resourcePath + "' cannot be found in the jar.");
       } else {
 
-        final File outFile = new File(SpongePluginCore.directory(), resourcePath);
+        final File outFile = SpongePluginCore.instance().context().dataDirectory().resolve(resourcePath).toFile();
         final int lastIndex = resourcePath.lastIndexOf(47);
-        final File outDir = new File(SpongePluginCore.directory(), resourcePath.substring(0, Math.max(lastIndex, 0)));
+        final File outDir = SpongePluginCore.instance().context().dataDirectory()
+            .resolve(resourcePath.substring(0, Math.max(lastIndex, 0))).toFile();
         if(!outDir.exists()) {
           outDir.mkdirs();
         }
@@ -359,19 +381,6 @@ public class SpongeServerProvider implements ServerConnector {
   public SpongeScheduler scheduler() {
 
     return scheduler;
-  }
-
-  /**
-   * Used to register a crafting recipe to the server.
-   *
-   * @param key    The key for the crafting recipe to be registered.
-   * @param recipe The crafting recipe to register.
-   *
-   * @see CraftingRecipe
-   */
-  @Override
-  public void registerCrafting(@NotNull final String key, @NotNull final CraftingRecipe recipe) {
-    //TODO: Sponge Register crafting
   }
 
   @Override

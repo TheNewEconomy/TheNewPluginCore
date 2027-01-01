@@ -43,9 +43,10 @@ public class SpongeScheduler extends SchedulerProvider<SpongeChore> {
    * @param environment The execution environment for the task.
    */
   @Override
-  public void createDelayedTask(final Runnable task, final ChoreTime delay, final ChoreExecution environment) {
-    //divide by 20 because the delay will be coming in tick for.
-    Sponge.asyncScheduler().executor(SpongePluginCore.instance().getContainer()).schedule(task, delay.asSeconds(), TimeUnit.SECONDS);
+  protected SpongeChore scheduleDelayedTask(final Runnable task, final ChoreTime delay, final ChoreExecution environment) {
+    return new SpongeChore(
+        executor(environment).schedule(task, delay.asNanos(), TimeUnit.NANOSECONDS).task(),
+        environment);
   }
 
   /**
@@ -59,14 +60,21 @@ public class SpongeScheduler extends SchedulerProvider<SpongeChore> {
    * @return The associated {@link Chore} with this task.
    */
   @Override
-  public SpongeChore createRepeatingTask(final Runnable task, final ChoreTime delay, final ChoreTime period, final ChoreExecution environment) {
+  protected SpongeChore scheduleRepeatingTask(final Runnable task, final ChoreTime delay, final ChoreTime period, final ChoreExecution environment) {
 
-    final TaskExecutorService service = Sponge.asyncScheduler().executor(SpongePluginCore.instance().getContainer());
-
-    //divide by 20 because the delay will be coming in tick for.
+    final TaskExecutorService service = executor(environment);
     return new SpongeChore(service.scheduleAtFixedRate(task,
-                                                       delay.asSeconds(),
-                                                       period.asSeconds(),
-                                                       TimeUnit.SECONDS).task(), environment);
+                                                       delay.asNanos(),
+                                                       period.asNanos(),
+                                                       TimeUnit.NANOSECONDS).task(), environment);
+  }
+
+  private TaskExecutorService executor(final ChoreExecution environment) {
+    if(environment == ChoreExecution.GLOBAL) {
+      return Sponge.server()
+          .scheduler()
+          .executor(SpongePluginCore.instance().getContainer());
+    }
+    return Sponge.asyncScheduler().executor(SpongePluginCore.instance().getContainer());
   }
 }

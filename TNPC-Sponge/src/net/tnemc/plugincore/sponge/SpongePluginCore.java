@@ -1,79 +1,87 @@
 package net.tnemc.plugincore.sponge;
-/*
- * The New Plugin Core
- * Copyright (C) 2022 - 2024 Daniel "creatorfromhell" Vidmar
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program.  If not, see <http://www.gnu.org/licenses/>.
- */
 
-import net.tnemc.plugincore.PluginCore;
-import net.tnemc.plugincore.core.Platform;
+import net.tnemc.plugincore.api.PluginContext;
+import net.tnemc.plugincore.api.PluginMetadata;
+import net.tnemc.plugincore.api.callback.CallbackService;
+import net.tnemc.plugincore.api.id.UUIDProvider;
+import net.tnemc.plugincore.core.PluginBootstrap;
+import net.tnemc.plugincore.core.PluginCore;
 import net.tnemc.plugincore.core.PluginEngine;
-import net.tnemc.plugincore.core.api.CallbackProvider;
-import net.tnemc.plugincore.core.compatibility.ServerConnector;
-import net.tnemc.plugincore.api.message.TranslationProvider;
-import net.tnemc.plugincore.sponge.impl.SpongeLogProvider;
+import net.tnemc.plugincore.core.module.ModuleLoader;
+import net.tnemc.plugincore.sponge.impl.SpongePluginContext;
 import net.tnemc.plugincore.sponge.impl.SpongeServerProvider;
 import org.apache.logging.log4j.Logger;
 import org.spongepowered.api.ResourceKey;
 import org.spongepowered.plugin.PluginContainer;
 
-/**
- * SpongePluginCore
- *
- * @author creatorfromhell
- * @since 0.0.1.0
- */
-public class SpongePluginCore extends PluginCore {
+import java.nio.file.Path;
+import java.util.Objects;
 
+/** Sponge lifecycle bridge for the current PluginCore. */
+public final class SpongePluginCore extends PluginCore {
 
-  protected final PluginContainer container;
+  private static SpongePluginCore instance;
+  private final PluginContainer container;
 
-  public SpongePluginCore(final PluginContainer container, final PluginEngine engine, final Logger log,
-                          final TranslationProvider provider, final CallbackProvider callbackProvider) {
-
-    this(container, engine, new SpongeServerProvider(), log, provider, callbackProvider);
+  /** Builds the standard platform dependencies around a consumer-provided engine factory. */
+  public static SpongePluginCore create(
+      final PluginContainer container,
+      final PluginMetadata metadata,
+      final Logger platformLogger,
+      final Path dataDirectory,
+      final String version,
+      final PluginBootstrap.PluginEngineFactory engineFactory) {
+    final SpongeServerProvider server = new SpongeServerProvider();
+    final PluginContext context = SpongePluginContext.from(
+        metadata, platformLogger, server, server.scheduler(), dataDirectory, version);
+    final PluginBootstrap.Runtime runtime = PluginBootstrap.create(
+        context, dataDirectory.resolve("modules"), engineFactory);
+    return new SpongePluginCore(
+        container, runtime.context(), runtime.engine(), runtime.uuids(), runtime.callbacks(), runtime.modules());
   }
 
-  public SpongePluginCore(final PluginContainer container, final PluginEngine engine, final ServerConnector connector,
-                          final Logger log, final TranslationProvider provider, final CallbackProvider callbackProvider) {
-
-    super(engine, connector, new SpongeLogProvider(log), provider, callbackProvider, Platform.SPONGE_8, "1.16.5");
-
-    setInstance(this);
-    this.container = container;
-    this.logger = new SpongeLogProvider(log);
-    engine.registerCommandHandler();
-    engine.registerCommands();
+  public SpongePluginCore(
+      final PluginContainer container,
+      final PluginContext context,
+      final PluginEngine engine,
+      final UUIDProvider uuids,
+      final CallbackService callbacks,
+      final ModuleLoader modules) {
+    super(context, engine, uuids, callbacks, modules);
+    this.container = Objects.requireNonNull(container, "container");
+    instance = this;
   }
 
   public static SpongePluginCore instance() {
-
-    return (SpongePluginCore)PluginCore.instance();
+    if (instance == null) {
+      throw new IllegalStateException("SpongePluginCore has not been initialized.");
+    }
+    return instance;
   }
 
   public static ResourceKey key(final String key) {
-
-    final String[] split = key.split("\\:");
-
-    final String namespace = (split.length >= 2)? split[0] : "minecraft";
-    final String value = (split.length >= 2)? split[1] : split[0];
-    return ResourceKey.of(namespace, value);
+    final int separator = key.indexOf(':');
+    return separator < 0
+        ? ResourceKey.of("minecraft", key)
+        : ResourceKey.of(key.substring(0, separator), key.substring(separator + 1));
   }
 
   public PluginContainer getContainer() {
-
     return container;
+  }
+
+  public void onLoad() {
+    load();
+  }
+
+  public void onEnable() {
+    enable();
+  }
+
+  public void onDisable() {
+    close();
+    if (instance == this) {
+      instance = null;
+    }
   }
 }

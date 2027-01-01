@@ -21,17 +21,16 @@ package net.tnemc.plugincore.bukkit.impl;
 import net.tnemc.item.AbstractItemStack;
 import net.tnemc.item.bukkit.BukkitCalculationsProvider;
 import net.tnemc.item.bukkit.BukkitItemStack;
-import net.tnemc.plugincore.PluginCore;
 import net.tnemc.plugincore.bukkit.BukkitPluginCore;
 import net.tnemc.plugincore.bukkit.hook.PAPIParser;
 import net.tnemc.plugincore.bukkit.impl.scheduler.BukkitScheduler;
-import net.tnemc.plugincore.core.compatibility.CmdSource;
-import net.tnemc.plugincore.core.compatibility.PlayerProvider;
-import net.tnemc.plugincore.core.compatibility.ProxyProvider;
-import net.tnemc.plugincore.core.compatibility.ServerConnector;
-import net.tnemc.plugincore.core.compatibility.WorldProvider;
-import net.tnemc.plugincore.core.compatibility.helper.CraftingRecipe;
+import net.tnemc.plugincore.api.command.CommandSource;
+import net.tnemc.plugincore.api.server.player.PlayerProvider;
+import net.tnemc.plugincore.api.proxy.ProxyProvider;
+import net.tnemc.plugincore.api.server.ServerConnector;
+import net.tnemc.plugincore.api.server.world.WorldProvider;
 import net.tnemc.plugincore.api.scheduler.SchedulerProvider;
+import net.tnemc.plugincore.core.channel.ChannelMessageManager;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -48,6 +47,10 @@ import revxrsal.commands.bukkit.actor.BukkitCommandActor;
 import revxrsal.commands.command.CommandActor;
 
 import java.io.InputStream;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -61,6 +64,8 @@ import java.util.stream.Collectors;
  * @since 0.1.2.0
  */
 public class BukkitServerProvider implements ServerConnector {
+
+  private final Map<UUID, org.bukkit.profile.PlayerProfile> customProfiles = new ConcurrentHashMap<>();
 
   protected final BukkitCalculationsProvider calc = new BukkitCalculationsProvider();
   protected final BukkitProxyProvider proxy = new BukkitProxyProvider();
@@ -82,6 +87,11 @@ public class BukkitServerProvider implements ServerConnector {
   public void setDefaultWorld(final String world) {
 
     this.world = world;
+  }
+
+  /** Attaches the authenticated message router before plugin channels are registered. */
+  public void channelManager(final ChannelMessageManager manager) {
+    proxy.channelManager(manager);
   }
 
   @Override
@@ -122,7 +132,7 @@ public class BukkitServerProvider implements ServerConnector {
 
     if(player == null) return message;
 
-    final Optional<PlayerProvider> playerOpt = PluginCore.server().findPlayer(player);
+    final Optional<PlayerProvider> playerOpt = BukkitPluginCore.instance().context().server().findPlayer(player);
     if(Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI") && playerOpt.isPresent()
        && playerOpt.get() instanceof final BukkitPlayerProvider bukkitPlayer) {
 
@@ -143,14 +153,13 @@ public class BukkitServerProvider implements ServerConnector {
   }
 
   /**
-   * Used to convert an {@link CommandActor} to a {@link CmdSource}.
+   * Used to convert a {@link CommandActor} to the current API command source.
    *
    * @param actor The command actor.
    *
-   * @return The {@link CmdSource} for this actor.
+   * @return The command source for this actor.
    */
-  @Override
-  public CmdSource<?> source(@NotNull final CommandActor actor) {
+  public CommandSource<?> source(@NotNull final CommandActor actor) {
 
     return new BukkitCMDSource((BukkitCommandActor)actor);
   }
@@ -207,7 +216,7 @@ public class BukkitServerProvider implements ServerConnector {
     if(player instanceof final Player playerObj) {
       return new BukkitPlayerProvider(playerObj);
     }
-    return null;
+    throw new IllegalArgumentException("Unsupported Bukkit player type: " + player.getClass().getName());
   }
 
   /**
@@ -216,10 +225,54 @@ public class BukkitServerProvider implements ServerConnector {
    * @param identifier The UUID to create the custom texture for.
    * @param username   The username of the profile for which the custom texture is being created.
    * @param texture    The custom texture data to apply to the profile.
+   * @throws IllegalArgumentException if the encoded texture does not contain a valid skin URL.
    */
   @Override
   public void createCustomTexture(final UUID identifier, final String username, final String texture) {
-    //TODO: This
+    final UUID playerId = java.util.Objects.requireNonNull(identifier, "identifier");
+    final String playerName = java.util.Objects.requireNonNull(username, "username");
+    final String textureValue = java.util.Objects.requireNonNull(texture, "texture");
+    final URL skinUrl = skinUrl(textureValue);
+    final org.bukkit.profile.PlayerProfile profile =
+        Bukkit.createPlayerProfile(playerId, playerName);
+    final org.bukkit.profile.PlayerTextures textures = profile.getTextures();
+    textures.setSkin(skinUrl);
+    profile.setTextures(textures);
+    customProfiles.put(playerId, profile);
+  }
+
+  /**
+   * Returns the cached custom profile created for the supplied player identifier.
+   *
+   * @param identifier The UUID associated with the custom profile.
+   * @return The cached profile, or an empty optional when no profile has been created.
+   */
+  public Optional<org.bukkit.profile.PlayerProfile> customProfile(final UUID identifier) {
+    return Optional.ofNullable(customProfiles.get(identifier));
+  }
+
+  /**
+   * Decodes the texture payload and extracts its skin URL.
+   *
+   * @param encodedTexture The Base64-encoded texture property value.
+   * @return The URL declared by the skin texture payload.
+   * @throws IllegalArgumentException if the payload is malformed or has no skin URL.
+   */
+  private URL skinUrl(final String encodedTexture) {
+    try {
+      final String json =
+          new String(Base64.getDecoder().decode(encodedTexture), StandardCharsets.UTF_8);
+      final Object parsed = new org.json.simple.parser.JSONParser().parse(json);
+      if (parsed instanceof final org.json.simple.JSONObject root
+          && root.get("textures") instanceof final org.json.simple.JSONObject textureData
+          && textureData.get("SKIN") instanceof final org.json.simple.JSONObject skin
+          && skin.get("url") instanceof final String url) {
+        return new URL(url);
+      }
+    } catch (final Exception exception) {
+      throw new IllegalArgumentException("Invalid encoded custom texture.", exception);
+    }
+    throw new IllegalArgumentException("Encoded custom texture does not contain a skin URL.");
   }
 
   /**
@@ -392,48 +445,6 @@ public class BukkitServerProvider implements ServerConnector {
   public SchedulerProvider<?> scheduler() {
 
     return scheduler;
-  }
-
-  /**
-   * Used to register a crafting recipe to the server.
-   *
-   * @param key    The key for the crafting recipe to be registered.
-   * @param recipe The crafting recipe to register.
-   *
-   * @see CraftingRecipe
-   */
-  @Override
-  public void registerCrafting(@NotNull final String key, @NotNull final CraftingRecipe recipe) {
-
-    if(recipe.isShaped()) {
-      ShapedRecipe shaped;
-
-      try {
-        shaped = new ShapedRecipe(new NamespacedKey(BukkitPluginCore.instance().getPlugin(), key), (ItemStack)recipe.getResult().cacheLocale());
-      } catch(final Exception ignore) {
-        shaped = new ShapedRecipe((ItemStack)recipe.getResult().cacheLocale());
-      }
-
-      shaped.shape(recipe.getRows());
-
-      for(final Map.Entry<Character, String> ingredient : recipe.getIngredients().entrySet()) {
-        shaped.setIngredient(ingredient.getKey(), Material.valueOf(ingredient.getValue()));
-      }
-      Bukkit.getServer().addRecipe(shaped);
-    } else {
-      ShapelessRecipe shapeless;
-
-      try {
-        shapeless = new ShapelessRecipe(new NamespacedKey(BukkitPluginCore.instance().getPlugin(), key), (ItemStack)recipe.getResult().cacheLocale());
-      } catch(final Exception ignore) {
-        shapeless = new ShapelessRecipe((ItemStack)recipe.getResult().cacheLocale());
-      }
-
-      for(final Map.Entry<Character, String> ingredient : recipe.getIngredients().entrySet()) {
-        shapeless.addIngredient(1, Material.valueOf(ingredient.getValue()));
-      }
-      Bukkit.getServer().addRecipe(shapeless);
-    }
   }
 
   @Override

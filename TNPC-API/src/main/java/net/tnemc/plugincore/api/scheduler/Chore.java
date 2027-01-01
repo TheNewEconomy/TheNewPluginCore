@@ -54,6 +54,10 @@ public abstract class Chore<T> {
     return id;
   }
 
+  void assignId(final int id) {
+    this.id = id;
+  }
+
   /**
    * Used to get the locale Task object.
    *

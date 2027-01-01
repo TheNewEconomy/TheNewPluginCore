@@ -19,7 +19,7 @@ package net.tnemc.plugincore.paper.impl;
 
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
-import net.tnemc.plugincore.core.compatibility.ChunkProvider;
+import net.tnemc.plugincore.api.server.world.ChunkProvider;
 import org.bukkit.Chunk;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
@@ -62,7 +62,6 @@ public class PaperChunkProvider implements ChunkProvider {
    *
    * @return The chunk's y coordinate.
    */
-  @Override
   public int y() {
 
     return y;

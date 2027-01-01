@@ -48,6 +48,16 @@ public interface CallbackService {
   <T extends Callback> void listen(final Key key, final Class<T> type, final CallbackListener<T> listener);
 
   /**
+   * Removes a previously registered listener.
+   *
+   * @param key      The callback key.
+   * @param type     The callback type.
+   * @param listener The listener to remove.
+   * @param <T>      The callback type.
+   */
+  <T extends Callback> void unlisten(final Key key, final Class<T> type, final CallbackListener<T> listener);
+
+  /**
    * Dispatches a callback to all registered listeners.
    *
    * @param callback The callback to dispatch.

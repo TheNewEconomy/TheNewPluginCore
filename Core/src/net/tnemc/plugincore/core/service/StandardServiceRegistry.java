@@ -24,6 +24,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -40,10 +41,22 @@ public final class StandardServiceRegistry implements ServiceRegistry {
   @Override
   public <T> void register(final Class<T> type, final String name, final T service) {
 
-    final Map<String, Object> registered = services.computeIfAbsent(type, key->new ConcurrentHashMap<>());
-    if(registered.putIfAbsent(normalize(name), service) != null) {
+    final Class<T> serviceType = Objects.requireNonNull(type, "type");
+    final T instance = Objects.requireNonNull(service, "service");
+    if(!serviceType.isInstance(instance)) {
+      throw new IllegalArgumentException("Service does not implement " + serviceType.getName());
+    }
 
-      throw new IllegalStateException("Service already registered: " + type.getName() + " (" + name + ")");
+    final String serviceName = normalize(name);
+    final boolean[] added = { false };
+    services.compute(serviceType, (key, registered)->{
+      final Map<String, Object> values = registered == null ? new ConcurrentHashMap<>() : registered;
+      added[0] = values.putIfAbsent(serviceName, instance) == null;
+      return values;
+    });
+    if(!added[0]) {
+      throw new IllegalStateException(
+          "Service already registered: " + serviceType.getName() + " (" + name + ")");
     }
   }
 
@@ -51,7 +64,8 @@ public final class StandardServiceRegistry implements ServiceRegistry {
   @SuppressWarnings("unchecked")
   public <T> Optional<T> service(final Class<T> type, final String name) {
 
-    final Map<String, Object> registered = services.get(type);
+    final Class<T> serviceType = Objects.requireNonNull(type, "type");
+    final Map<String, Object> registered = services.get(serviceType);
     if(registered == null) {
 
       return Optional.empty();
@@ -64,19 +78,21 @@ public final class StandardServiceRegistry implements ServiceRegistry {
   @SuppressWarnings("unchecked")
   public <T> Collection<T> services(final Class<T> type) {
 
-    final Map<String, Object> registered = services.get(type);
+    final Class<T> serviceType = Objects.requireNonNull(type, "type");
+    final Map<String, Object> registered = services.get(serviceType);
     if(registered == null) {
 
       return List.of();
     }
 
-    return registered.values().stream().map(service->(T)service).toList();
+    return registered.values().stream().map(serviceType::cast).toList();
   }
 
   @Override
   public boolean registered(final Class<?> type, final String name) {
 
-    final Map<String, Object> registered = services.get(type);
+    final Class<?> serviceType = Objects.requireNonNull(type, "type");
+    final Map<String, Object> registered = services.get(serviceType);
 
     return registered != null && registered.containsKey(normalize(name));
   }
@@ -84,22 +100,20 @@ public final class StandardServiceRegistry implements ServiceRegistry {
   @Override
   public <T> void unregister(final Class<T> type, final String name) {
 
-    final Map<String, Object> registered = services.get(type);
-    if(registered == null) {
-
-      return;
-    }
-
-    registered.remove(normalize(name));
-
-    if(registered.isEmpty()) {
-
-      services.remove(type, registered);
-    }
+    final Class<T> serviceType = Objects.requireNonNull(type, "type");
+    final String serviceName = normalize(name);
+    services.computeIfPresent(serviceType, (key, registered)->{
+      registered.remove(serviceName);
+      return registered.isEmpty() ? null : registered;
+    });
   }
 
   private String normalize(final String name) {
 
-    return name.toLowerCase(Locale.ROOT);
+    final String serviceName = Objects.requireNonNull(name, "name").trim();
+    if(serviceName.isEmpty()) {
+      throw new IllegalArgumentException("Service name cannot be blank.");
+    }
+    return serviceName.toLowerCase(Locale.ROOT);
   }
 }

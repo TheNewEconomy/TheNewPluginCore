@@ -19,10 +19,8 @@ package net.tnemc.plugincore.paper.impl;
  */
 
 import net.tnemc.menu.paper.PaperPlayer;
-import net.tnemc.plugincore.core.compatibility.Location;
-import net.tnemc.plugincore.core.compatibility.PlayerProvider;
-import net.tnemc.plugincore.api.message.MessageData;
-import net.tnemc.plugincore.core.message.MessageHandler;
+import net.tnemc.plugincore.api.server.world.Location;
+import net.tnemc.plugincore.api.server.player.PlayerProvider;
 import net.tnemc.plugincore.paper.PaperPluginCore;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -149,7 +147,7 @@ public class PaperPlayerProvider extends PaperPlayer implements PlayerProvider {
     if(player.getPlayer() == null) {
       return 0;
     }
-    return (int)player.getPlayer().getExp();
+    return Math.round(player.getPlayer().getExp() * 100.0F);
   }
 
   /**
@@ -158,10 +156,10 @@ public class PaperPlayerProvider extends PaperPlayer implements PlayerProvider {
    * @param exp The amount of experience to set for this player.
    */
   @Override
-  public void setExp(final int exp) {
+  public void setExp(final float exp) {
 
     if(player.getPlayer() != null) {
-      player.getPlayer().setTotalExperience(exp);
+      player.getPlayer().setExp(Math.max(0.0F, Math.min(1.0F, exp)));
     }
   }
 
@@ -236,21 +234,8 @@ public class PaperPlayerProvider extends PaperPlayer implements PlayerProvider {
   public void message(final String message) {
 
     if(player.getPlayer() != null) {
-      message(new MessageData(message));
+      player.getPlayer().sendMessage(message);
     }
   }
 
-  /**
-   * Used to send a message to this command source.
-   *
-   * @param messageData The message data to utilize for this translation.
-   */
-  @Override
-  public void message(final MessageData messageData) {
-
-    if(player.getPlayer() == null) {
-      return;
-    }
-    MessageHandler.translate(messageData, player.getUniqueId(), player.getPlayer());
-  }
 }

@@ -1,84 +1,80 @@
 package net.tnemc.plugincore.paper;
-/*
- * The New Plugin Core
- * Copyright (C) 2022 - 2024 Daniel "creatorfromhell" Vidmar
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program.  If not, see <http://www.gnu.org/licenses/>.
- */
 
-import net.tnemc.plugincore.PluginCore;
-import net.tnemc.plugincore.core.Platform;
+import net.tnemc.plugincore.api.PluginContext;
+import net.tnemc.plugincore.api.PluginMetadata;
+import net.tnemc.plugincore.api.callback.CallbackService;
+import net.tnemc.plugincore.api.id.UUIDProvider;
+import net.tnemc.plugincore.core.PluginBootstrap;
+import net.tnemc.plugincore.core.PluginCore;
 import net.tnemc.plugincore.core.PluginEngine;
-import net.tnemc.plugincore.core.api.CallbackProvider;
-import net.tnemc.plugincore.core.compatibility.ServerConnector;
-import net.tnemc.plugincore.api.message.TranslationProvider;
-import net.tnemc.plugincore.paper.impl.PaperLogProvider;
+import net.tnemc.plugincore.core.module.ModuleLoader;
+import net.tnemc.plugincore.paper.impl.PaperPluginContext;
 import net.tnemc.plugincore.paper.impl.PaperServerProvider;
-import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/**
- * PaperPluginCore
- *
- * @author creatorfromhell
- * @since 0.0.1.0
- */
-public class PaperPluginCore extends PluginCore {
+import java.util.Objects;
 
+/** Paper lifecycle bridge for the current PluginCore. */
+public final class PaperPluginCore extends PluginCore {
+
+  private static PaperPluginCore instance;
   private final JavaPlugin plugin;
 
-  public PaperPluginCore(final JavaPlugin plugin, final PluginEngine engine, final TranslationProvider provider,
-                         final CallbackProvider callbackProvider) {
-
-    this(plugin, engine, new PaperServerProvider(), provider, callbackProvider);
+  /** Builds the standard platform dependencies around a consumer-provided engine factory. */
+  public static PaperPluginCore create(
+      final JavaPlugin plugin,
+      final PluginMetadata metadata,
+      final PluginBootstrap.PluginEngineFactory engineFactory) {
+    final PaperServerProvider server = new PaperServerProvider();
+    final PluginContext context = PaperPluginContext.from(
+        plugin, metadata, server, server.scheduler());
+    final PluginBootstrap.Runtime runtime = PluginBootstrap.create(
+        context, plugin.getDataFolder().toPath().resolve("modules"), engineFactory);
+    return new PaperPluginCore(
+        plugin, runtime.context(), runtime.engine(), runtime.uuids(), runtime.callbacks(), runtime.modules());
   }
 
-  public PaperPluginCore(final JavaPlugin plugin, final PluginEngine engine, final ServerConnector connector,
-                         final TranslationProvider provider, final CallbackProvider callbackProvider) {
-
-    super(engine, connector, new PaperLogProvider(plugin.getLogger()), provider, callbackProvider, Platform.PAPER,
-          Bukkit.getServer().getBukkitVersion().split("-")[0]);
-
-    setInstance(this);
-    this.plugin = plugin;
+  public PaperPluginCore(
+      final JavaPlugin plugin,
+      final PluginContext context,
+      final PluginEngine engine,
+      final UUIDProvider uuids,
+      final CallbackService callbacks,
+      final ModuleLoader modules) {
+    super(context, engine, uuids, callbacks, modules);
+    this.plugin = Objects.requireNonNull(plugin, "plugin");
+    instance = this;
   }
 
   public static PaperPluginCore instance() {
-
-    return (PaperPluginCore)PluginCore.instance();
+    if (instance == null) {
+      throw new IllegalStateException("PaperPluginCore has not been initialized.");
+    }
+    return instance;
   }
 
-  @Override
-  protected void onLoad() {
-
-    this.directory = plugin.getDataFolder();
-
-    super.onLoad();
+  public void onLoad() {
+    load();
   }
 
-  /**
-   * Used to enable the core. This should contain things that can't be initialized until after the
-   * server software is operational.
-   */
-  @Override
-  protected void onEnable() {
+  public void onEnable() {
+    if(context().server() instanceof final PaperServerProvider server) {
+      server.attach(plugin);
+    }
+    enable();
+  }
 
-    super.onEnable();
+  public void onDisable() {
+    if(context().server() instanceof final PaperServerProvider server) {
+      server.detach();
+    }
+    close();
+    if (instance == this) {
+      instance = null;
+    }
   }
 
   public JavaPlugin getPlugin() {
-
     return plugin;
   }
 }

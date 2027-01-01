@@ -17,9 +17,10 @@ package net.tnemc.plugincore.paper.impl;
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import net.tnemc.plugincore.core.compatibility.ProxyProvider;
+import net.tnemc.plugincore.api.proxy.ProxyProvider;
 import net.tnemc.plugincore.paper.PaperPluginCore;
 import net.tnemc.plugincore.paper.listener.server.MessageChannelListener;
+import net.tnemc.plugincore.core.channel.ChannelMessageManager;
 import org.bukkit.Bukkit;
 
 /**
@@ -30,7 +31,11 @@ import org.bukkit.Bukkit;
  */
 public class PaperProxyProvider implements ProxyProvider {
 
-  private final MessageChannelListener listener = new MessageChannelListener();
+  private MessageChannelListener listener;
+
+  public void channelManager(final ChannelMessageManager manager) {
+    this.listener = new MessageChannelListener(manager);
+  }
 
   /**
    * Used to register a plugin message channel.
@@ -39,6 +44,10 @@ public class PaperProxyProvider implements ProxyProvider {
    */
   @Override
   public void registerChannel(String channel) {
+
+    if(listener == null) {
+      throw new IllegalStateException("A ChannelMessageManager must be attached before channel registration.");
+    }
 
     Bukkit.getMessenger().registerIncomingPluginChannel(PaperPluginCore.instance().getPlugin(), channel, listener);
     Bukkit.getMessenger().registerOutgoingPluginChannel(PaperPluginCore.instance().getPlugin(), channel);

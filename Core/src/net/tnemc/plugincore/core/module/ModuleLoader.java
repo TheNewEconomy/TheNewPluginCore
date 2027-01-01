@@ -36,13 +36,14 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Objects;
 import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -73,33 +74,43 @@ public final class ModuleLoader implements AutoCloseable {
   public ModuleLoader(final Path directory, final PluginContext plugin, final ServiceRegistry services,
                       final String pluginVersion, final ModuleUpdateService updates, final ClassLoader parentClassLoader) {
 
-    this.directory = directory;
-    this.plugin = plugin;
-    this.services = services;
-    this.logger = plugin.logger();
-    this.pluginVersion = pluginVersion;
+    this.directory = Objects.requireNonNull(directory, "directory");
+    this.plugin = Objects.requireNonNull(plugin, "plugin");
+    this.services = Objects.requireNonNull(services, "services");
+    this.logger = Objects.requireNonNull(plugin.logger(), "plugin.logger");
+    this.pluginVersion = Objects.requireNonNull(pluginVersion, "pluginVersion");
     this.updates = updates;
-    this.parentClassLoader = parentClassLoader;
+    this.parentClassLoader = Objects.requireNonNull(parentClassLoader, "parentClassLoader");
   }
 
   /**
    * Discovers and loads all modules.
    */
-  public void loadAll() {
+  public synchronized void loadAll() {
+
+    final Map<String, ModuleContainer> discovered = new LinkedHashMap<>();
 
     try {
       Files.createDirectories(directory);
 
-      final Map<String, ModuleContainer> discovered = discover();
+      discovered.putAll(discover());
       final List<ModuleContainer> ordered = resolveDependencies(discovered);
 
       for(final ModuleContainer container : ordered) {
-        enable(container);
+        if(dependenciesLoaded(container.info())) {
+          enable(container);
+        }
       }
     } catch(final IOException e) {
       logger.error("Unable to access module directory.", e, DebugLevel.STANDARD);
     } catch(final ModuleDependencyException e) {
       logger.error("Unable to resolve module dependencies: " + e.getMessage(), e, DebugLevel.STANDARD);
+    } finally {
+      for(final ModuleContainer container : discovered.values()) {
+        if(!modules.containsValue(container)) {
+          closeQuietly(container);
+        }
+      }
     }
   }
 
@@ -110,7 +121,7 @@ public final class ModuleLoader implements AutoCloseable {
    *
    * @return True if the module was loaded.
    */
-  public boolean load(final Path file) {
+  public synchronized boolean load(final Path file) {
 
     ModuleContainer container = null;
 
@@ -157,7 +168,7 @@ public final class ModuleLoader implements AutoCloseable {
    *
    * @return True if the module was unloaded.
    */
-  public boolean unload(final String moduleName) {
+  public synchronized boolean unload(final String moduleName) {
 
     final String name = normalize(moduleName);
     final ModuleContainer container = modules.get(name);
@@ -185,6 +196,11 @@ public final class ModuleLoader implements AutoCloseable {
    * @return True if the update was completed.
    */
   public synchronized boolean update(final String moduleName) {
+
+    if(updates == null) {
+      logger.warning("Module updates are not configured.", DebugLevel.STANDARD);
+      return false;
+    }
 
     final String name = normalize(moduleName);
     final ModuleContainer current = modules.get(name);
@@ -322,7 +338,7 @@ public final class ModuleLoader implements AutoCloseable {
    *
    * @return The loaded module.
    */
-  public Optional<Module> module(final String name) {
+  public synchronized Optional<Module> module(final String name) {
 
     final ModuleContainer container = modules.get(normalize(name));
 
@@ -334,7 +350,7 @@ public final class ModuleLoader implements AutoCloseable {
    *
    * @return The loaded module information.
    */
-  public Collection<ModuleInfo> modules() {
+  public synchronized Collection<ModuleInfo> modules() {
 
     return modules.values().stream().map(ModuleContainer::info).toList();
   }
@@ -346,17 +362,21 @@ public final class ModuleLoader implements AutoCloseable {
    *
    * @return True if loaded.
    */
-  public boolean hasModule(final String name) {
+  public synchronized boolean hasModule(final String name) {
 
     return modules.containsKey(normalize(name));
   }
 
   private Map<String, ModuleContainer> discover() throws IOException {
 
-    final Map<String, ModuleContainer> discovered = new HashMap<>();
+    final Map<String, ModuleContainer> discovered = new LinkedHashMap<>();
     try(final Stream<Path> files = Files.list(directory)) {
 
-      final List<Path> jars = files.filter(Files::isRegularFile).filter(path->path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar")).toList();
+      final List<Path> jars = files
+          .filter(Files::isRegularFile)
+          .filter(path->path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
+          .sorted(Comparator.comparing(path->path.getFileName().toString(), String.CASE_INSENSITIVE_ORDER))
+          .toList();
       for(final Path jar : jars) {
 
         try {
@@ -425,9 +445,16 @@ public final class ModuleLoader implements AutoCloseable {
     final String name = normalize(container.info().name());
 
     if(modules.containsKey(name)) {
+      closeQuietly(container);
       return false;
     }
 
+    if(!dependenciesLoaded(container.info())) {
+      closeQuietly(container);
+      return false;
+    }
+
+    boolean initializationStarted = false;
     try {
 
       final Path dataDirectory = directory.resolve(container.info().name());
@@ -435,6 +462,7 @@ public final class ModuleLoader implements AutoCloseable {
 
       final StandardModuleContext context = new StandardModuleContext(plugin, container.info(), dataDirectory, services);
 
+      initializationStarted = true;
       container.module().initialize(context);
       container.module().enable();
 
@@ -443,6 +471,14 @@ public final class ModuleLoader implements AutoCloseable {
       logger.inform("Enabled module: " + container.info().name() + " " + container.info().version());
       return true;
     } catch(final Exception e) {
+      modules.remove(name, container);
+      if(initializationStarted) {
+        try {
+          container.module().disable();
+        } catch(final RuntimeException disableException) {
+          e.addSuppressed(disableException);
+        }
+      }
       logger.error("Unable to enable module: " + container.info().name(), e, DebugLevel.STANDARD);
       closeQuietly(container);
       return false;
@@ -484,7 +520,6 @@ public final class ModuleLoader implements AutoCloseable {
     } catch(final IOException e) {
 
       logger.error("Unable to close class loader for module: " + container.info().name(), e, DebugLevel.STANDARD);
-      return false;
     }
 
     logger.inform("Disabled module: " + container.info().name());

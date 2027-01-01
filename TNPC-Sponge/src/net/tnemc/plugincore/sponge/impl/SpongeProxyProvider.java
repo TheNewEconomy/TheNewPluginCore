@@ -1,67 +1,50 @@
 package net.tnemc.plugincore.sponge.impl;
-/*
- * The New Plugin Core
- * Copyright (C) 2022 - 2024 Daniel "creatorfromhell" Vidmar
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program.  If not, see <http://www.gnu.org/licenses/>.
- */
 
-import net.tnemc.plugincore.core.compatibility.ProxyProvider;
+import net.kyori.adventure.key.Key;
+import net.tnemc.plugincore.core.channel.ChannelMessageManager;
+import net.tnemc.plugincore.api.proxy.ProxyProvider;
 import net.tnemc.plugincore.sponge.SpongePluginCore;
 import org.spongepowered.api.Sponge;
-import org.spongepowered.api.network.channel.Channel;
+import org.spongepowered.api.network.channel.raw.RawDataChannel;
 
-import java.util.Optional;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * SpongeProxyProvider
- *
- * @author creatorfromhell
- * @since 0.1.2.0
- */
-public class SpongeProxyProvider implements ProxyProvider {
+/** Sponge raw-channel adapter for verified plugin messages. */
+public final class SpongeProxyProvider implements ProxyProvider {
 
-  /**
-   * Used to register a plugin message channel.
-   *
-   * @param channel The channel to register.
-   */
-  @Override
-  public void registerChannel(final String channel) {
+  private final Map<String, RawDataChannel> channels = new ConcurrentHashMap<>();
+  private volatile ChannelMessageManager manager;
 
-    final Optional<Channel> spongeChannel = Sponge.game().channelManager().get(SpongePluginCore.key(channel));
-
-    if(spongeChannel.isPresent()) {
-
-      //TODO: Figure out what sponge did with this
-    }
+  public void channelManager(final ChannelMessageManager manager) {
+    this.manager = Objects.requireNonNull(manager, "manager");
   }
 
-  /**
-   * Used to send a message through a specific plugin message channel.
-   *
-   * @param channel The channel to send the message through.
-   * @param bytes   The byte data to send.
-   */
+  @Override
+  public void registerChannel(final String channel) {
+    final ChannelMessageManager messageManager = manager;
+    if (messageManager == null) {
+      throw new IllegalStateException("A ChannelMessageManager must be attached before channel registration.");
+    }
+
+    final Key key = Key.key(channel);
+    final RawDataChannel raw = Sponge.game().channelManager()
+        .ofType(SpongePluginCore.key(channel), RawDataChannel.class);
+    raw.play().addHandler((data, connection) -> {
+      final byte[] payload = new byte[data.available()];
+      data.readBytes(payload);
+      messageManager.handle(key, payload);
+    });
+    channels.put(channel, raw);
+  }
+
   @Override
   public void send(final String channel, final byte[] bytes) {
-
-    final Optional<Channel> spongeChannel = Sponge.game().channelManager().get(SpongePluginCore.key(channel));
-
-    if(spongeChannel.isPresent()) {
-
-      //TODO: Figure out what sponge did with this
+    final RawDataChannel raw = channels.get(channel);
+    if (raw == null) {
+      throw new IllegalArgumentException("Channel is not registered: " + channel);
     }
+    raw.play().sendToAllPlayers(buffer -> buffer.writeBytes(bytes));
   }
 }

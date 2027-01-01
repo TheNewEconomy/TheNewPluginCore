@@ -22,8 +22,9 @@ import net.tnemc.plugincore.api.callback.Callback;
 import net.tnemc.plugincore.api.callback.CallbackListener;
 import net.tnemc.plugincore.api.callback.CallbackService;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
  * CallbackManager used to manage specific callbacks.
@@ -33,37 +34,62 @@ import java.util.Map;
  */
 public final class StandardCallbackService implements CallbackService {
 
-  private final Map<Key, CallbackEntry<?>> callbacks = new HashMap<>();
+  private final ConcurrentMap<Key, CallbackEntry<?>> callbacks = new ConcurrentHashMap<>();
 
   @Override
   public <T extends Callback> void register(final Key key, final Class<T> type) {
 
-    callbacks.put(key, new CallbackEntry<>(type));
+    final Key callbackKey = Objects.requireNonNull(key, "key");
+    final Class<T> callbackType = Objects.requireNonNull(type, "type");
+    if(callbacks.putIfAbsent(callbackKey, new CallbackEntry<>(callbackType)) != null) {
+      throw new IllegalStateException("Callback already registered: " + callbackKey.asString());
+    }
   }
 
   @Override
   public <T extends Callback> void listen(final Key key, final Class<T> type, final CallbackListener<T> listener) {
 
-    final CallbackEntry<?> entry = callbacks.get(key);
+    final Key callbackKey = Objects.requireNonNull(key, "key");
+    final Class<T> callbackType = Objects.requireNonNull(type, "type");
+    final CallbackListener<T> callbackListener = Objects.requireNonNull(listener, "listener");
+    final CallbackEntry<?> entry = callbacks.get(callbackKey);
 
     if(entry == null) {
-      throw new IllegalArgumentException("No callback registered for key: " + key.asString());
+      throw new IllegalArgumentException("No callback registered for key: " + callbackKey.asString());
     }
 
-    if(!entry.type().equals(type)) {
-      throw new IllegalArgumentException("Callback type does not match registered type for key: " + key.asString());
+    if(!entry.type().equals(callbackType)) {
+      throw new IllegalArgumentException("Callback type does not match registered type for key: " + callbackKey.asString());
     }
 
-    addListener(entry, listener);
+    addListener(entry, callbackListener);
+  }
+
+  @Override
+  public <T extends Callback> void unlisten(
+      final Key key, final Class<T> type, final CallbackListener<T> listener) {
+    final Key callbackKey = Objects.requireNonNull(key, "key");
+    final Class<T> callbackType = Objects.requireNonNull(type, "type");
+    final CallbackListener<T> callbackListener = Objects.requireNonNull(listener, "listener");
+    final CallbackEntry<?> entry = callbacks.get(callbackKey);
+    if(entry == null) {
+      return;
+    }
+    if(!entry.type().equals(callbackType)) {
+      throw new IllegalArgumentException(
+          "Callback type does not match registered type for key: " + callbackKey.asString());
+    }
+    removeListener(entry, callbackListener);
   }
 
   @Override
   public void call(final Callback callback) {
 
-    final CallbackEntry<?> entry = callbacks.get(callback.key());
+    final Callback event = Objects.requireNonNull(callback, "callback");
+    final CallbackEntry<?> entry = callbacks.get(event.key());
 
     if(entry != null) {
-      entry.call(callback);
+      entry.call(event);
     }
   }
 
@@ -71,5 +97,11 @@ public final class StandardCallbackService implements CallbackService {
   private <T extends Callback> void addListener(final CallbackEntry<?> entry, final CallbackListener<T> listener) {
 
     ((CallbackEntry<T>)entry).addListener(listener);
+  }
+
+  @SuppressWarnings("unchecked")
+  private <T extends Callback> void removeListener(
+      final CallbackEntry<?> entry, final CallbackListener<T> listener) {
+    ((CallbackEntry<T>)entry).removeListener(listener);
   }
 }

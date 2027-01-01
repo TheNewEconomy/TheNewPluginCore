@@ -19,7 +19,8 @@ package net.tnemc.plugincore.bukkit.impl;
 
 import net.tnemc.plugincore.bukkit.BukkitPluginCore;
 import net.tnemc.plugincore.bukkit.listener.server.MessageChannelListener;
-import net.tnemc.plugincore.core.compatibility.ProxyProvider;
+import net.tnemc.plugincore.core.channel.ChannelMessageManager;
+import net.tnemc.plugincore.api.proxy.ProxyProvider;
 import org.bukkit.Bukkit;
 
 /**
@@ -30,7 +31,11 @@ import org.bukkit.Bukkit;
  */
 public class BukkitProxyProvider implements ProxyProvider {
 
-  private final MessageChannelListener listener = new MessageChannelListener();
+  private MessageChannelListener listener;
+
+  public void channelManager(final ChannelMessageManager manager) {
+    this.listener = new MessageChannelListener(manager);
+  }
 
   /**
    * Used to register a plugin message channel.
@@ -39,6 +44,10 @@ public class BukkitProxyProvider implements ProxyProvider {
    */
   @Override
   public void registerChannel(final String channel) {
+
+    if(listener == null) {
+      throw new IllegalStateException("A ChannelMessageManager must be attached before channel registration.");
+    }
 
     Bukkit.getMessenger().registerIncomingPluginChannel(BukkitPluginCore.instance().getPlugin(), channel, listener);
     Bukkit.getMessenger().registerOutgoingPluginChannel(BukkitPluginCore.instance().getPlugin(), channel);

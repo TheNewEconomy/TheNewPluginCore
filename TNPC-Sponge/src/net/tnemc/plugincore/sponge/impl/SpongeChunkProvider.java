@@ -17,7 +17,7 @@ package net.tnemc.plugincore.sponge.impl;
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import net.tnemc.plugincore.core.compatibility.ChunkProvider;
+import net.tnemc.plugincore.api.server.world.ChunkProvider;
 import org.jetbrains.annotations.NotNull;
 import org.spongepowered.api.world.chunk.WorldChunk;
 
@@ -51,7 +51,6 @@ public class SpongeChunkProvider implements ChunkProvider {
    *
    * @return The chunk's y coordinate.
    */
-  @Override
   public int y() {
 
     return chunk.chunkPosition().y();
@@ -75,8 +74,15 @@ public class SpongeChunkProvider implements ChunkProvider {
    */
   @Override
   public boolean isSlime() {
-
-    return false;
+    final long seed = chunk.world().properties().seed();
+    final int chunkX = x();
+    final int chunkZ = z();
+    final java.util.Random random = new java.util.Random(
+        seed + (long)(chunkX * chunkX * 4_987_142)
+            + (long)(chunkX * 5_947_611)
+            + (long)(chunkZ * chunkZ) * 4_392_871L
+            + (long)(chunkZ * 389_711) ^ 987_234L);
+    return random.nextInt(10) == 0;
   }
 
   /**
@@ -88,7 +94,20 @@ public class SpongeChunkProvider implements ChunkProvider {
    */
   @Override
   public boolean containsBiome(final @NotNull String biome) {
+    final String expected = biome.toLowerCase(java.util.Locale.ROOT);
+    final org.spongepowered.math.vector.Vector3i min = chunk.min();
+    final org.spongepowered.math.vector.Vector3i max = chunk.max();
 
+    for(int x = min.x(); x <= max.x(); x++) {
+      for(int y = min.y(); y <= max.y(); y++) {
+        for(int z = min.z(); z <= max.z(); z++) {
+          final String actual = chunk.biome(x, y, z).toString().toLowerCase(java.util.Locale.ROOT);
+          if(actual.equals(expected) || actual.endsWith(":" + expected)) {
+            return true;
+          }
+        }
+      }
+    }
     return false;
   }
 
@@ -98,10 +117,12 @@ public class SpongeChunkProvider implements ChunkProvider {
    * @param structure The structure to check if contained.
    *
    * @return True if the structure is contained, false otherwise.
+   * @throws UnsupportedOperationException because SpongeAPI 14 does not expose structure queries
+   *     for existing chunks.
    */
   @Override
   public boolean containsStructure(final @NotNull String structure) {
-
-    return false;
+    throw new UnsupportedOperationException(
+        "SpongeAPI 14 does not expose structure queries for existing chunks.");
   }
 }

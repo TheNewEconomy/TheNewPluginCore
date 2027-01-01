@@ -21,14 +21,13 @@ package net.tnemc.plugincore.paper.impl;
 import net.tnemc.item.AbstractItemStack;
 import net.tnemc.item.paper.PaperCalculationsProvider;
 import net.tnemc.item.paper.PaperItemStack;
-import net.tnemc.plugincore.PluginCore;
-import net.tnemc.plugincore.core.compatibility.CmdSource;
-import net.tnemc.plugincore.core.compatibility.PlayerProvider;
-import net.tnemc.plugincore.core.compatibility.ProxyProvider;
-import net.tnemc.plugincore.core.compatibility.ServerConnector;
-import net.tnemc.plugincore.core.compatibility.WorldProvider;
-import net.tnemc.plugincore.core.compatibility.helper.CraftingRecipe;
+import net.tnemc.plugincore.api.command.CommandSource;
+import net.tnemc.plugincore.api.server.player.PlayerProvider;
+import net.tnemc.plugincore.api.proxy.ProxyProvider;
+import net.tnemc.plugincore.api.server.ServerConnector;
+import net.tnemc.plugincore.api.server.world.WorldProvider;
 import net.tnemc.plugincore.api.scheduler.SchedulerProvider;
+import net.tnemc.plugincore.core.channel.ChannelMessageManager;
 import net.tnemc.plugincore.paper.PaperPluginCore;
 import net.tnemc.plugincore.paper.hook.PAPIParser;
 import net.tnemc.plugincore.paper.impl.scheduler.PaperScheduler;
@@ -39,9 +38,13 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.ShapedRecipe;
 import org.bukkit.inventory.ShapelessRecipe;
+import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import revxrsal.commands.bukkit.actor.BukkitCommandActor;
@@ -52,6 +55,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
@@ -60,12 +64,16 @@ import java.util.stream.Collectors;
  * @author creatorfromhell
  * @since 0.1.2.0
  */
-public class PaperServerProvider implements ServerConnector {
+public class PaperServerProvider implements ServerConnector, Listener {
 
   protected final PaperProxyProvider proxy = new PaperProxyProvider();
   protected final PaperScheduler scheduler;
   protected PaperCalculationsProvider calc;
   protected String world = null;
+  private final Map<UUID, com.destroystokyo.paper.profile.PlayerProfile> customProfiles =
+      new ConcurrentHashMap<>();
+  private JavaPlugin plugin;
+  private boolean listenerRegistered;
 
   public PaperServerProvider() {
 
@@ -86,6 +94,45 @@ public class PaperServerProvider implements ServerConnector {
   public void setDefaultWorld(final String world) {
 
     this.world = world;
+  }
+
+  /** Registers the profile listener once the consuming plugin is enabled. */
+  public synchronized void attach(final JavaPlugin plugin) {
+    final JavaPlugin owner = java.util.Objects.requireNonNull(plugin, "plugin");
+    if(listenerRegistered) {
+      if(this.plugin != owner) {
+        throw new IllegalStateException("PaperServerProvider is already attached to another plugin.");
+      }
+      return;
+    }
+    this.plugin = owner;
+    Bukkit.getPluginManager().registerEvents(this, owner);
+    listenerRegistered = true;
+  }
+
+  /** Applies a cached custom profile to players as they finish logging in. */
+  @EventHandler
+  public void onAsyncPlayerPreLogin(final AsyncPlayerPreLoginEvent event) {
+    final com.destroystokyo.paper.profile.PlayerProfile profile =
+        customProfiles.get(event.getUniqueId());
+    if(profile != null) {
+      event.setPlayerProfile(profile);
+    }
+  }
+
+  /** Removes this provider's listener and in-memory profile overrides during shutdown. */
+  public synchronized void detach() {
+    if(listenerRegistered) {
+      org.bukkit.event.HandlerList.unregisterAll(this);
+      listenerRegistered = false;
+    }
+    customProfiles.clear();
+    plugin = null;
+  }
+
+  /** Attaches the authenticated message router before plugin channels are registered. */
+  public void channelManager(final ChannelMessageManager manager) {
+    proxy.channelManager(manager);
   }
 
   @Override
@@ -126,7 +173,7 @@ public class PaperServerProvider implements ServerConnector {
 
     if(player == null) return message;
 
-    final Optional<PlayerProvider> playerOpt = PluginCore.server().findPlayer(player);
+    final Optional<PlayerProvider> playerOpt = PaperPluginCore.instance().context().server().findPlayer(player);
     if(Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI") && playerOpt.isPresent()
        && playerOpt.get() instanceof final PaperPlayerProvider bukkitPlayer) {
 
@@ -147,14 +194,13 @@ public class PaperServerProvider implements ServerConnector {
   }
 
   /**
-   * Used to convert an {@link CommandActor} to a {@link CmdSource}.
+   * Used to convert a {@link CommandActor} to the current API command source.
    *
    * @param actor The command actor.
    *
-   * @return The {@link CmdSource} for this actor.
+   * @return The command source for this actor.
    */
-  @Override
-  public CmdSource<?> source(@NotNull final CommandActor actor) {
+  public CommandSource<?> source(@NotNull final CommandActor actor) {
 
     return new PaperCMDSource((BukkitCommandActor)actor);
   }
@@ -211,7 +257,7 @@ public class PaperServerProvider implements ServerConnector {
     if(player instanceof final Player playerObj) {
       return new PaperPlayerProvider(playerObj);
     }
-    return null;
+    throw new IllegalArgumentException("Unsupported Paper player type: " + player.getClass().getName());
   }
 
   /**
@@ -220,10 +266,37 @@ public class PaperServerProvider implements ServerConnector {
    * @param identifier The UUID to create the custom texture for.
    * @param username   The username of the profile for which the custom texture is being created.
    * @param texture    The custom texture data to apply to the profile.
+   * @throws IllegalStateException if this provider has not been attached to its plugin
    */
   @Override
   public void createCustomTexture(final UUID identifier, final String username, final String texture) {
+    final UUID playerId = java.util.Objects.requireNonNull(identifier, "identifier");
+    final String playerName = java.util.Objects.requireNonNull(username, "username");
+    final String textureValue = java.util.Objects.requireNonNull(texture, "texture");
+    final JavaPlugin owner = plugin;
+    if(owner == null) {
+      throw new IllegalStateException("PaperServerProvider must be attached before setting textures.");
+    }
 
+    final com.destroystokyo.paper.profile.PlayerProfile profile =
+        Bukkit.createProfile(playerId, playerName);
+    profile.setProperty(new com.destroystokyo.paper.profile.ProfileProperty("textures", textureValue));
+    customProfiles.put(playerId, profile);
+
+    if(Bukkit.isPrimaryThread()) {
+      applyToOnlinePlayer(playerId, profile);
+    } else {
+      Bukkit.getScheduler().runTask(owner, () -> applyToOnlinePlayer(playerId, profile));
+    }
+  }
+
+  private void applyToOnlinePlayer(
+      final UUID identifier,
+      final com.destroystokyo.paper.profile.PlayerProfile profile) {
+    final Player onlinePlayer = Bukkit.getPlayer(identifier);
+    if(onlinePlayer != null) {
+      onlinePlayer.setPlayerProfile(profile);
+    }
   }
 
   /**
@@ -396,48 +469,6 @@ public class PaperServerProvider implements ServerConnector {
   public SchedulerProvider<?> scheduler() {
 
     return scheduler;
-  }
-
-  /**
-   * Used to register a crafting recipe to the server.
-   *
-   * @param key    The key for the crafting recipe to be registered.
-   * @param recipe The crafting recipe to register.
-   *
-   * @see CraftingRecipe
-   */
-  @Override
-  public void registerCrafting(@NotNull final String key, @NotNull final CraftingRecipe recipe) {
-
-    if(recipe.isShaped()) {
-      ShapedRecipe shaped;
-
-      try {
-        shaped = new ShapedRecipe(new NamespacedKey(PaperPluginCore.instance().getPlugin(), key), (ItemStack)recipe.getResult().cacheLocale());
-      } catch(final Exception ignore) {
-        shaped = new ShapedRecipe((ItemStack)recipe.getResult().cacheLocale());
-      }
-
-      shaped.shape(recipe.getRows());
-
-      for(final Map.Entry<Character, String> ingredient : recipe.getIngredients().entrySet()) {
-        shaped.setIngredient(ingredient.getKey(), Material.valueOf(ingredient.getValue()));
-      }
-      Bukkit.getServer().addRecipe(shaped);
-    } else {
-      ShapelessRecipe shapeless;
-
-      try {
-        shapeless = new ShapelessRecipe(new NamespacedKey(PaperPluginCore.instance().getPlugin(), key), (ItemStack)recipe.getResult().cacheLocale());
-      } catch(final Exception ignore) {
-        shapeless = new ShapelessRecipe((ItemStack)recipe.getResult().cacheLocale());
-      }
-
-      for(final Map.Entry<Character, String> ingredient : recipe.getIngredients().entrySet()) {
-        shapeless.addIngredient(1, Material.valueOf(ingredient.getValue()));
-      }
-      Bukkit.getServer().addRecipe(shapeless);
-    }
   }
 
   @Override

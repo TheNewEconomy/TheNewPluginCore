@@ -1,93 +1,29 @@
 package net.tnemc.plugincore.bukkit.impl;
 
-/*
- * The New Plugin Core
- * Copyright (C) 2022 - 2024 Daniel "creatorfromhell" Vidmar
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program.  If not, see <http://www.gnu.org/licenses/>.
- */
-
-import net.kyori.adventure.platform.bukkit.BukkitAudiences;
-import net.tnemc.plugincore.PluginCore;
-import net.tnemc.plugincore.bukkit.BukkitPluginCore;
-import net.tnemc.plugincore.core.compatibility.CmdSource;
-import net.tnemc.plugincore.core.compatibility.PlayerProvider;
-import net.tnemc.plugincore.api.message.MessageData;
-import net.tnemc.plugincore.core.message.MessageHandler;
+import net.kyori.adventure.text.Component;
+import net.tnemc.plugincore.api.command.CommandSource;
+import net.tnemc.plugincore.api.server.player.PlayerProvider;
 import revxrsal.commands.bukkit.actor.BukkitCommandActor;
 
+import java.util.Objects;
 import java.util.Optional;
 
-/**
- * BukkitCMDSource
- *
- * @author creatorfromhell
- * @since 0.1.2.0
- */
-public class BukkitCMDSource extends CmdSource<BukkitCommandActor> {
-
-  private final PlayerProvider provider;
+/** Bukkit command actor adapter. */
+public final class BukkitCMDSource implements CommandSource<BukkitCommandActor> {
+  private final BukkitCommandActor actor;
+  private final PlayerProvider player;
 
   public BukkitCMDSource(final BukkitCommandActor actor) {
-
-    super(actor);
-
-    if(actor.isPlayer() && actor.asPlayer() != null) {
-      provider = PluginCore.server().initializePlayer(actor.asPlayer());
-    } else {
-      provider = null;
-    }
+    this.actor = Objects.requireNonNull(actor, "actor");
+    this.player = actor.isPlayer() && actor.asPlayer() != null
+        ? BukkitPluginCore.instance().context().server().initializePlayer(actor.asPlayer())
+        : null;
   }
 
-  /**
-   * Determines if this {@link CmdSource} is an instance of a player.
-   *
-   * @return True if this represents a player, otherwise false if it's a non-player such as the
-   * console.
-   */
-  @Override
-  public boolean isPlayer() {
-
-    return actor.isPlayer();
-  }
-
-  /**
-   * Used to get the related {@link PlayerProvider} for this command source.
-   *
-   * @return An optional containing the related {@link PlayerProvider} if this command source is a
-   * player, otherwise an empty {@link Optional}.
-   */
-  @Override
-  public Optional<PlayerProvider> player() {
-
-    return Optional.ofNullable(provider);
-  }
-
-  /**
-   * Used to send a message to this command source.
-   *
-   * @param messageData The message data to utilize for this translation.
-   */
-  @Override
-  public void message(final MessageData messageData) {
-
-    try(final BukkitAudiences provider = BukkitAudiences.create(BukkitPluginCore.instance().getPlugin())) {
-      if(identifier().isEmpty()) {
-        MessageHandler.translate(messageData, null, provider.sender(actor.sender()));
-        return;
-      }
-      MessageHandler.translate(messageData, identifier().get(), provider.sender(actor.sender()));
-    }
-  }
+  @Override public String name() { return actor.sender().getName(); }
+  @Override public boolean isPlayer() { return player != null; }
+  @Override public Optional<PlayerProvider> player() { return Optional.ofNullable(player); }
+  @Override public boolean hasPermission(final String permission) { return actor.sender().hasPermission(permission); }
+  @Override public void message(final String message) { actor.sender().sendMessage(Component.text(message)); }
+  @Override public BukkitCommandActor actor() { return actor; }
 }

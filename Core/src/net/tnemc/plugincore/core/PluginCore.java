@@ -23,6 +23,8 @@ import net.tnemc.plugincore.api.callback.CallbackService;
 import net.tnemc.plugincore.api.id.UUIDProvider;
 import net.tnemc.plugincore.core.module.ModuleLoader;
 
+import java.util.Objects;
+
 /**
  * RevampedPluginCore
  *
@@ -45,11 +47,11 @@ public class PluginCore implements AutoCloseable {
   public PluginCore(final PluginContext context, final PluginEngine engine, final UUIDProvider uuidProvider,
                     final CallbackService callbackService, final ModuleLoader moduleLoader) {
 
-    this.context = context;
-    this.engine = engine;
-    this.uuidProvider = uuidProvider;
-    this.callbackService = callbackService;
-    this.moduleLoader = moduleLoader;
+    this.context = Objects.requireNonNull(context, "context");
+    this.engine = Objects.requireNonNull(engine, "engine");
+    this.uuidProvider = Objects.requireNonNull(uuidProvider, "uuidProvider");
+    this.callbackService = Objects.requireNonNull(callbackService, "callbackService");
+    this.moduleLoader = Objects.requireNonNull(moduleLoader, "moduleLoader");
   }
 
   public void load() {
@@ -58,6 +60,7 @@ public class PluginCore implements AutoCloseable {
       throw new IllegalStateException("PluginCore has already been loaded!");
     }
 
+    engine.load();
     loaded = true;
   }
 
@@ -71,9 +74,22 @@ public class PluginCore implements AutoCloseable {
       throw new IllegalStateException("PluginCore has already been enabled!");
     }
 
-    moduleLoader.loadAll();
-
-    enabled = true;
+    boolean engineEnabled = false;
+    try {
+      engine.enable();
+      engineEnabled = true;
+      moduleLoader.loadAll();
+      enabled = true;
+    } catch(final RuntimeException | Error exception) {
+      if(engineEnabled) {
+        try {
+          engine.disable();
+        } catch(final RuntimeException | Error disableException) {
+          exception.addSuppressed(disableException);
+        }
+      }
+      throw exception;
+    }
   }
 
   @Override
@@ -83,9 +99,16 @@ public class PluginCore implements AutoCloseable {
       return;
     }
 
-    moduleLoader.close();
-
     enabled = false;
+    try {
+      moduleLoader.close();
+    } finally {
+      try {
+        context.scheduler().close();
+      } finally {
+        engine.disable();
+      }
+    }
   }
 
   public PluginContext context() {

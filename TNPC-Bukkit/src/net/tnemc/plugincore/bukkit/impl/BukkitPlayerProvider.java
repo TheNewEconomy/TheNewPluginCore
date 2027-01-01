@@ -21,10 +21,8 @@ package net.tnemc.plugincore.bukkit.impl;
 import net.kyori.adventure.platform.bukkit.BukkitAudiences;
 import net.tnemc.menu.bukkit.BukkitPlayer;
 import net.tnemc.plugincore.bukkit.BukkitPluginCore;
-import net.tnemc.plugincore.core.compatibility.Location;
-import net.tnemc.plugincore.core.compatibility.PlayerProvider;
-import net.tnemc.plugincore.api.message.MessageData;
-import net.tnemc.plugincore.core.message.MessageHandler;
+import net.tnemc.plugincore.api.server.world.Location;
+import net.tnemc.plugincore.api.server.player.PlayerProvider;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.permissions.PermissionAttachmentInfo;
@@ -150,7 +148,7 @@ public class BukkitPlayerProvider extends BukkitPlayer implements PlayerProvider
     if(player.getPlayer() == null) {
       return 0;
     }
-    return (int)player.getPlayer().getExp();
+    return Math.round(player.getPlayer().getExp() * 100.0F);
   }
 
   /**
@@ -159,10 +157,10 @@ public class BukkitPlayerProvider extends BukkitPlayer implements PlayerProvider
    * @param exp The amount of experience to set for this player.
    */
   @Override
-  public void setExp(final int exp) {
+  public void setExp(final float exp) {
 
     if(player.getPlayer() != null) {
-      player.getPlayer().setTotalExperience(exp);
+      player.getPlayer().setExp(Math.max(0.0F, Math.min(1.0F, exp)));
     }
   }
 
@@ -237,24 +235,7 @@ public class BukkitPlayerProvider extends BukkitPlayer implements PlayerProvider
   public void message(final String message) {
 
     if(player.getPlayer() != null) {
-      message(new MessageData(message));
-    }
-  }
-
-  /**
-   * Used to send a message to this command source.
-   *
-   * @param messageData The message data to utilize for this translation.
-   */
-  @Override
-  public void message(final MessageData messageData) {
-
-    if(player.getPlayer() == null) {
-      return;
-    }
-
-    try(final BukkitAudiences provider = BukkitAudiences.create(BukkitPluginCore.instance().getPlugin())) {
-      MessageHandler.translate(messageData, player.getUniqueId(), provider.sender(player.getPlayer()));
+      player.getPlayer().sendMessage(message);
     }
   }
 }

@@ -19,7 +19,7 @@ package net.tnemc.plugincore.paper.impl;
  */
 
 import net.tnemc.menu.paper.PaperInventory;
-import net.tnemc.plugincore.core.compatibility.InventoryProvider;
+import net.tnemc.plugincore.api.server.inventory.InventoryProvider;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.inventory.Inventory;

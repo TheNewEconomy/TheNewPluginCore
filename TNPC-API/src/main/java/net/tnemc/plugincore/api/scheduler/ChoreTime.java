@@ -18,6 +18,7 @@ package net.tnemc.plugincore.api.scheduler;
  */
 
 import java.util.concurrent.TimeUnit;
+import java.util.Objects;
 
 /**
  * ChoreTime represents a time for a {@link Chore}.
@@ -33,6 +34,10 @@ public class ChoreTime {
 
   public ChoreTime(final int ticks) {
 
+    if(ticks < 0) {
+      throw new IllegalArgumentException("Ticks cannot be negative.");
+    }
+
     this.time = ticks;
 
     //We set our unit to null for ticks.
@@ -41,17 +46,25 @@ public class ChoreTime {
 
   public ChoreTime(final int time, final TimeUnit unit) {
 
+    if(time < 0) {
+      throw new IllegalArgumentException("Time cannot be negative.");
+    }
+
     this.time = time;
-    this.unit = unit;
+    this.unit = Objects.requireNonNull(unit, "unit");
   }
 
   public long asSeconds() {
 
     if(unit == null) {
-      //this is ticks since our unit is null, so we have to divide by 20
-      return (time / 20);
+      return (time + 19L) / 20L;
     }
-    return unit.toSeconds(time);
+    final long nanos = unit.toNanos(time);
+    return nanos / 1_000_000_000L + (nanos % 1_000_000_000L == 0 ? 0 : 1);
+  }
+
+  public long asNanos() {
+    return unit == null ? time * 50_000_000L : unit.toNanos(time);
   }
 
   public long asTicks() {
@@ -60,7 +73,9 @@ public class ChoreTime {
       //this is ticks since our unit is null, so we just return it
       return time;
     }
-    return (unit.toSeconds(time) * 20);
+    final long nanos = asNanos();
+    final long tickNanos = 50_000_000L;
+    return nanos / tickNanos + (nanos % tickNanos == 0 ? 0 : 1);
   }
 
   public int getTime() {

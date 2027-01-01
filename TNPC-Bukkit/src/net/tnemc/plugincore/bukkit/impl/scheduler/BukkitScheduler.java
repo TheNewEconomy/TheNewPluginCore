@@ -40,13 +40,12 @@ public class BukkitScheduler extends SchedulerProvider<BukkitChore> {
    * @param environment The execution environment for the task.
    */
   @Override
-  public void createDelayedTask(final Runnable task, final ChoreTime delay, final ChoreExecution environment) {
+  protected BukkitChore scheduleDelayedTask(final Runnable task, final ChoreTime delay, final ChoreExecution environment) {
 
     if(environment.equals(ChoreExecution.GLOBAL)) {
-      Bukkit.getScheduler().runTaskLater(BukkitPluginCore.instance().getPlugin(), task, delay.asTicks());
-      return;
+      return new BukkitChore(Bukkit.getScheduler().runTaskLater(BukkitPluginCore.instance().getPlugin(), task, delay.asTicks()), environment);
     }
-    Bukkit.getScheduler().runTaskLaterAsynchronously(BukkitPluginCore.instance().getPlugin(), task, delay.asTicks());
+    return new BukkitChore(Bukkit.getScheduler().runTaskLaterAsynchronously(BukkitPluginCore.instance().getPlugin(), task, delay.asTicks()), environment);
   }
 
   /**
@@ -60,7 +59,7 @@ public class BukkitScheduler extends SchedulerProvider<BukkitChore> {
    * @return The associated {@link Chore} with this task.
    */
   @Override
-  public BukkitChore createRepeatingTask(final Runnable task, final ChoreTime delay, final ChoreTime period, final ChoreExecution environment) {
+  protected BukkitChore scheduleRepeatingTask(final Runnable task, final ChoreTime delay, final ChoreTime period, final ChoreExecution environment) {
 
     if(environment.equals(ChoreExecution.GLOBAL)) {
       return new BukkitChore(Bukkit.getScheduler().runTaskTimer(BukkitPluginCore.instance().getPlugin(), task, delay.asTicks(), period.asTicks()), environment);

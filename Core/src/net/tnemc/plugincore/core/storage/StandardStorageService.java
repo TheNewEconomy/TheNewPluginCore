@@ -24,11 +24,12 @@ import net.tnemc.plugincore.api.storage.StorageRepository;
 import net.tnemc.plugincore.api.storage.schema.Schema;
 
 import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * StandardStorageService
@@ -38,18 +39,19 @@ import java.util.Optional;
  */
 public final class StandardStorageService implements StorageService, AutoCloseable {
 
-  private final Map<String, StorageProvider> providers = new LinkedHashMap<>();
-  private final Map<Class<?>, StorageRepository<?, ?>> repositories = new LinkedHashMap<>();
-  private final Map<String, Schema> schemas = new LinkedHashMap<>();
+  private final Map<String, StorageProvider> providers = new ConcurrentHashMap<>();
+  private final Map<Class<?>, StorageRepository<?, ?>> repositories = new ConcurrentHashMap<>();
+  private final Map<String, Schema> schemas = new ConcurrentHashMap<>();
 
   @Override
   public void registerProvider(final StorageProvider provider) {
 
-    final String identifier = normalize(provider.type());
+    final StorageProvider storageProvider = Objects.requireNonNull(provider, "provider");
+    final String identifier = normalize(storageProvider.type());
 
-    if(providers.putIfAbsent(identifier, provider) != null) {
+    if(providers.putIfAbsent(identifier, storageProvider) != null) {
 
-      throw new IllegalStateException("Storage provider already registered: " + provider.type());
+      throw new IllegalStateException("Storage provider already registered: " + storageProvider.type());
     }
   }
 
@@ -79,9 +81,11 @@ public final class StandardStorageService implements StorageService, AutoCloseab
   @Override
   public <I, T> void registerRepository(final StorageRepository<I, T> repository) {
 
-    if(repositories.putIfAbsent(repository.type(), repository) != null) {
+    final StorageRepository<I, T> storageRepository = Objects.requireNonNull(repository, "repository");
+    final Class<T> type = Objects.requireNonNull(storageRepository.type(), "repository type");
+    if(repositories.putIfAbsent(type, storageRepository) != null) {
 
-      throw new IllegalStateException("Storage repository already registered for: " + repository.type().getName());
+      throw new IllegalStateException("Storage repository already registered for: " + type.getName());
     }
   }
 
@@ -89,7 +93,7 @@ public final class StandardStorageService implements StorageService, AutoCloseab
   @SuppressWarnings("unchecked")
   public <I, T> Optional<StorageRepository<I, T>> repository(final Class<T> type) {
 
-    return Optional.ofNullable((StorageRepository<I, T>)repositories.get(type));
+    return Optional.ofNullable((StorageRepository<I, T>)repositories.get(Objects.requireNonNull(type, "type")));
   }
 
   @Override
@@ -101,11 +105,12 @@ public final class StandardStorageService implements StorageService, AutoCloseab
   @Override
   public void registerSchema(final Schema schema) {
 
-    final String identifier = normalize(schema.name());
+    final Schema registeredSchema = Objects.requireNonNull(schema, "schema");
+    final String identifier = normalize(registeredSchema.name());
 
-    if(schemas.putIfAbsent(identifier, schema) != null) {
+    if(schemas.putIfAbsent(identifier, registeredSchema) != null) {
 
-      throw new IllegalStateException("Schema already registered: " + schema.name());
+      throw new IllegalStateException("Schema already registered: " + registeredSchema.name());
     }
   }
 
@@ -118,7 +123,7 @@ public final class StandardStorageService implements StorageService, AutoCloseab
   @Override
   public void close() {
 
-    for(final StorageProvider provider : providers.values()) {
+    for(final StorageProvider provider : List.copyOf(providers.values())) {
 
       try {
 
@@ -134,6 +139,10 @@ public final class StandardStorageService implements StorageService, AutoCloseab
 
   private String normalize(final String identifier) {
 
-    return identifier.toLowerCase(Locale.ROOT);
+    final String normalized = Objects.requireNonNull(identifier, "identifier").trim();
+    if(normalized.isEmpty()) {
+      throw new IllegalArgumentException("Storage identifier cannot be blank.");
+    }
+    return normalized.toLowerCase(Locale.ROOT);
   }
 }

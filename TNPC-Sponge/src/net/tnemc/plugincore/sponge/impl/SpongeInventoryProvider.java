@@ -19,7 +19,7 @@ package net.tnemc.plugincore.sponge.impl;
  */
 
 import net.tnemc.menu.sponge8.SpongeInventory;
-import net.tnemc.plugincore.core.compatibility.InventoryProvider;
+import net.tnemc.plugincore.api.server.inventory.InventoryProvider;
 import org.spongepowered.api.Sponge;
 import org.spongepowered.api.entity.living.player.server.ServerPlayer;
 import org.spongepowered.api.item.inventory.Inventory;

@@ -1,0 +1,63 @@
+[versions]
+adventure = "4.26.1"
+annotations = "26.0.2-1"
+boosted-yaml = "1.3.7"
+bstats = "3.1.0"
+commons-pool = "2.13.1"
+guava = "32.1.1-jre"
+hikari = "7.0.2"
+jedis = "7.2.0"
+json-simple = "1.1.1"
+lamp = "4.0.0-rc.14"
+mongodb = "5.6.2"
+mongodb-storage = "5.2.0"
+paper = "1.21.8-R0.1-SNAPSHOT"
+placeholderapi = "2.11.7"
+slf4j = "2.0.17"
+shadow = "8.1.1"
+sponge = "14.0.0"
+spigot = "1.21.1-R0.1-SNAPSHOT"
+tnil = "0.1.2.2-SNAPSHOT-1"
+tnml = "1.7.0.1-SNAPSHOT-3"
+easysql = "0.4.7"
+luckperms = "5.3"
+cassandra = "4.19.2"
+
+[libraries]
+adventure-minimessage = { module = "net.kyori:adventure-text-minimessage", version.ref = "adventure" }
+annotations = { module = "org.jetbrains:annotations", version.ref = "annotations" }
+boosted-yaml = { module = "dev.dejvokep:boosted-yaml", version.ref = "boosted-yaml" }
+bstats-bukkit = { module = "org.bstats:bstats-bukkit", version.ref = "bstats" }
+bstats-sponge = { module = "org.bstats:bstats-sponge", version.ref = "bstats" }
+cassandra-driver = { module = "org.apache.cassandra:java-driver-core", version.ref = "cassandra" }
+commons-pool = { module = "org.apache.commons:commons-pool2", version.ref = "commons-pool" }
+easysql-api = { module = "cc.carm.lib:easysql-api", version.ref = "easysql" }
+easysql-hikaricp = { module = "cc.carm.lib:easysql-hikaricp", version.ref = "easysql" }
+easysql-impl = { module = "cc.carm.lib:easysql-impl", version.ref = "easysql" }
+guava = { module = "com.google.guava:guava", version.ref = "guava" }
+hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }
+jedis = { module = "redis.clients:jedis", version.ref = "jedis" }
+json-simple = { module = "com.googlecode.json-simple:json-simple", version.ref = "json-simple" }
+lamp-bukkit = { module = "io.github.revxrsal:lamp.bukkit", version.ref = "lamp" }
+lamp-common = { module = "io.github.revxrsal:lamp.common", version.ref = "lamp" }
+lamp-sponge = { module = "io.github.revxrsal:lamp.sponge", version.ref = "lamp" }
+luckperms-api = { module = "net.luckperms:api", version.ref = "luckperms" }
+mongodb-driver = { module = "org.mongodb:mongodb-driver-sync", version.ref = "mongodb" }
+mongodb-storage-driver = { module = "org.mongodb:mongodb-driver-sync", version.ref = "mongodb-storage" }
+paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper" }
+placeholderapi = { module = "me.clip:placeholderapi", version.ref = "placeholderapi" }
+slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
+sponge-api = { module = "org.spongepowered:spongeapi", version.ref = "sponge" }
+spigot-api = { module = "org.spigotmc:spigot-api", version.ref = "spigot" }
+tnil-core = { module = "net.tnemc:TNIL-Core", version.ref = "tnil" }
+tnil-bukkit = { module = "net.tnemc:TNIL-Bukkit", version.ref = "tnil" }
+tnil-paper = { module = "net.tnemc:TNIL-Paper", version.ref = "tnil" }
+tnil-sponge = { module = "net.tnemc:TNIL-Sponge", version.ref = "tnil" }
+tnml-core = { module = "net.tnemc:TNML-CORE", version.ref = "tnml" }
+tnml-bukkit = { module = "net.tnemc:TNML-Bukkit", version.ref = "tnml" }
+tnml-paper = { module = "net.tnemc:TNML-Paper", version.ref = "tnml" }
+tnml-sponge = { module = "net.tnemc:TNML-Sponge-API-8", version.ref = "tnml" }
+
+[plugins]
+spotless = { id = "com.diffplug.spotless", version = "7.0.2" }
+shadow = { id = "com.github.johnrengelman.shadow", version.ref = "shadow" }

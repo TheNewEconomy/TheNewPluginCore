@@ -21,8 +21,8 @@ package net.tnemc.plugincore.core.callback;
 import net.tnemc.plugincore.api.callback.Callback;
 import net.tnemc.plugincore.api.callback.CallbackListener;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * CallbackEntry represents a class that serves as an entry for a specific callback.
@@ -32,24 +32,29 @@ import java.util.List;
  */
 public class CallbackEntry<T extends Callback> {
 
-  private final List<CallbackListener<T>> listeners = new ArrayList<>();
+  private final CopyOnWriteArrayList<CallbackListener<T>> listeners = new CopyOnWriteArrayList<>();
 
   private final Class<T> type;
 
   CallbackEntry(final Class<T> type) {
 
-    this.type = type;
+    this.type = Objects.requireNonNull(type, "type");
   }
 
   void addListener(final CallbackListener<T> listener) {
 
-    listeners.add(listener);
+    listeners.add(Objects.requireNonNull(listener, "listener"));
   }
 
-  void call(final Callback callback) {
+  void removeListener(final CallbackListener<T> listener) {
+
+    listeners.remove(listener);
+  }
+
+  void call(final Callback callback) throws IllegalArgumentException {
 
     if(!type.isInstance(callback)) {
-      return;
+      throw new IllegalArgumentException("Callback type does not match registered type: " + type.getName());
     }
 
     final T typed = type.cast(callback);

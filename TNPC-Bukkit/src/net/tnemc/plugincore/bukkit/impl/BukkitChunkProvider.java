@@ -17,7 +17,7 @@ package net.tnemc.plugincore.bukkit.impl;
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import net.tnemc.plugincore.core.compatibility.ChunkProvider;
+import net.tnemc.plugincore.api.server.world.ChunkProvider;
 import org.bukkit.Chunk;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
@@ -60,7 +60,6 @@ public class BukkitChunkProvider implements ChunkProvider {
    *
    * @return The chunk's y coordinate.
    */
-  @Override
   public int y() {
 
     return y;

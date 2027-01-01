@@ -17,9 +17,9 @@ package net.tnemc.plugincore.sponge.impl;
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import net.tnemc.plugincore.core.compatibility.ChunkProvider;
-import net.tnemc.plugincore.core.compatibility.Location;
-import net.tnemc.plugincore.core.compatibility.WorldProvider;
+import net.tnemc.plugincore.api.server.world.ChunkProvider;
+import net.tnemc.plugincore.api.server.world.Location;
+import net.tnemc.plugincore.api.server.world.WorldProvider;
 import org.jetbrains.annotations.NotNull;
 import org.spongepowered.api.world.server.ServerWorld;
 import org.spongepowered.math.vector.Vector3i;
@@ -92,7 +92,7 @@ public class SpongeWorldProvider implements WorldProvider {
   @Override
   public @NotNull String weather() {
 
-    return "";
+    return world.weather().toString();
   }
 
   /**
@@ -103,7 +103,7 @@ public class SpongeWorldProvider implements WorldProvider {
   @Override
   public long worldTime() {
 
-    return 0;
+    return world.properties().dayTime().asInGameDuration().toMillis() / 50L;
   }
 
   /**
@@ -114,7 +114,7 @@ public class SpongeWorldProvider implements WorldProvider {
   @Override
   public long gameTime() {
 
-    return 0;
+    return world.properties().gameTime().asInGameDuration().toMillis() / 50L;
   }
 
   /**
@@ -128,8 +128,8 @@ public class SpongeWorldProvider implements WorldProvider {
    * coordinates.
    */
   @Override
-  public ChunkProvider chunkProvider(final int x, final int y, final int z) {
+  public ChunkProvider chunkProvider(final int x, final int z) {
 
-    return new SpongeChunkProvider(world.chunk(x, y, z));
+    return new SpongeChunkProvider(world.chunk(x, 0, z));
   }
 }

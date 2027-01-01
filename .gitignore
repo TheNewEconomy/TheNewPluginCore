@@ -14,3 +14,4 @@ fiotnh33.xot.txt
 *.jar
 dependency-reduced-pom.xml
 /TNPC-Paper/target/maven-archiver/pom.properties
+/docs/

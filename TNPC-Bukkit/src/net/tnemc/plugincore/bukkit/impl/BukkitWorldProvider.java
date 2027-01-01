@@ -17,9 +17,9 @@ package net.tnemc.plugincore.bukkit.impl;
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import net.tnemc.plugincore.core.compatibility.ChunkProvider;
-import net.tnemc.plugincore.core.compatibility.Location;
-import net.tnemc.plugincore.core.compatibility.WorldProvider;
+import net.tnemc.plugincore.api.server.world.ChunkProvider;
+import net.tnemc.plugincore.api.server.world.Location;
+import net.tnemc.plugincore.api.server.world.WorldProvider;
 import org.bukkit.World;
 import org.jetbrains.annotations.NotNull;
 
@@ -136,8 +136,8 @@ public class BukkitWorldProvider implements WorldProvider {
    * coordinates.
    */
   @Override
-  public ChunkProvider chunkProvider(final int x, final int y, final int z) {
+  public ChunkProvider chunkProvider(final int x, final int z) {
 
-    return new BukkitChunkProvider(world.getChunkAt(x, z), y);
+    return new BukkitChunkProvider(world.getChunkAt(x, z), 0);
   }
 }

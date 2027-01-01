@@ -1,84 +1,74 @@
 package net.tnemc.plugincore.bukkit;
-/*
- * The New Plugin Core
- * Copyright (C) 2022 - 2024 Daniel "creatorfromhell" Vidmar
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program.  If not, see <http://www.gnu.org/licenses/>.
- */
 
-import net.tnemc.plugincore.PluginCore;
-import net.tnemc.plugincore.bukkit.impl.BukkitLogProvider;
+import net.tnemc.plugincore.api.PluginContext;
+import net.tnemc.plugincore.api.PluginMetadata;
+import net.tnemc.plugincore.api.callback.CallbackService;
+import net.tnemc.plugincore.api.id.UUIDProvider;
+import net.tnemc.plugincore.bukkit.impl.BukkitPluginContext;
 import net.tnemc.plugincore.bukkit.impl.BukkitServerProvider;
-import net.tnemc.plugincore.core.Platform;
+import net.tnemc.plugincore.core.PluginBootstrap;
+import net.tnemc.plugincore.core.PluginCore;
 import net.tnemc.plugincore.core.PluginEngine;
-import net.tnemc.plugincore.core.api.CallbackProvider;
-import net.tnemc.plugincore.core.compatibility.ServerConnector;
-import net.tnemc.plugincore.api.message.TranslationProvider;
-import org.bukkit.Bukkit;
+import net.tnemc.plugincore.core.module.ModuleLoader;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/**
- * BukkitPluginCore
- *
- * @author creatorfromhell
- * @since 0.0.1.0
- */
-public class BukkitPluginCore extends PluginCore {
+import java.util.Objects;
 
+/** Bukkit lifecycle bridge for the current PluginCore. */
+public final class BukkitPluginCore extends PluginCore {
+
+  private static BukkitPluginCore instance;
   private final JavaPlugin plugin;
 
-  public BukkitPluginCore(final JavaPlugin plugin, final PluginEngine engine, final TranslationProvider provider,
-                          final CallbackProvider callbackProvider) {
-
-    this(plugin, engine, new BukkitServerProvider(), provider, callbackProvider);
+  /** Builds the standard platform dependencies around a consumer-provided engine factory. */
+  public static BukkitPluginCore create(
+      final JavaPlugin plugin,
+      final PluginMetadata metadata,
+      final PluginBootstrap.PluginEngineFactory engineFactory) {
+    final BukkitServerProvider server = new BukkitServerProvider();
+    final PluginContext context = BukkitPluginContext.from(
+        plugin, metadata, server, server.scheduler());
+    final PluginBootstrap.Runtime runtime = PluginBootstrap.create(
+        context, plugin.getDataFolder().toPath().resolve("modules"), engineFactory);
+    return new BukkitPluginCore(
+        plugin, runtime.context(), runtime.engine(), runtime.uuids(), runtime.callbacks(), runtime.modules());
   }
 
-  public BukkitPluginCore(final JavaPlugin plugin, final PluginEngine engine, final ServerConnector connector,
-                          final TranslationProvider provider, final CallbackProvider callbackProvider) {
-
-    super(engine, connector, new BukkitLogProvider(plugin.getLogger()), provider, callbackProvider, Platform.BUKKIT,
-          Bukkit.getServer().getBukkitVersion().split("-")[0]);
-
-    setInstance(this);
-    this.plugin = plugin;
+  public BukkitPluginCore(
+      final JavaPlugin plugin,
+      final PluginContext context,
+      final PluginEngine engine,
+      final UUIDProvider uuids,
+      final CallbackService callbacks,
+      final ModuleLoader modules) {
+    super(context, engine, uuids, callbacks, modules);
+    this.plugin = Objects.requireNonNull(plugin, "plugin");
+    instance = this;
   }
 
   public static BukkitPluginCore instance() {
-
-    return (BukkitPluginCore)PluginCore.instance();
+    if (instance == null) {
+      throw new IllegalStateException("BukkitPluginCore has not been initialized.");
+    }
+    return instance;
   }
 
-  @Override
-  protected void onLoad() {
-
-    this.directory = plugin.getDataFolder();
-
-    super.onLoad();
+  public void onLoad() {
+    load();
   }
 
-  /**
-   * Used to enable the core. This should contain things that can't be initialized until after the
-   * server software is operational.
-   */
-  @Override
-  protected void onEnable() {
+  public void onEnable() {
+    enable();
+  }
 
-    super.onEnable();
+  public void onDisable() {
+    close();
+    if (instance == this) {
+      instance = null;
+    }
   }
 
   public JavaPlugin getPlugin() {
-
     return plugin;
   }
 }
